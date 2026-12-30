@@ -440,98 +440,9 @@ layout: default
 			return col;
 		}
 
-		async function iterateAndAggregate(url, convertToInt) {
-			const resp = await fetch(url);
+		const featuredReposData = {% if site.data.featured_repos %}{{ site.data.featured_repos | jsonify }}{% else %}[]{% endif %};
 
-			if (!resp.ok) {
-				console.error(`Error fetching data from ${url}:`, resp.statusText);
-				return 0;
-			}
-
-			const linkHeader = resp.headers.get('Link');
-
-			const match = linkHeader?.match(/<([^>]+)>;\s*rel="next"/);
-
-			let total = convertToInt(await resp.json());
-
-			if (match) {
-				total += await iterateAndAggregate(match[1], convertToInt);
-			}
-
-			return total;
-		}
-
-		async function getMergedPRs(repoName) {
-			return iterateAndAggregate(`https://api.github.com/search/issues?q=repo:${repoName}+type:pr+is:merged+author:User0332&per_page=100`, data => data.items.length);
-		}
-
-		async function getOpenedIssues(repoName) {
-			return iterateAndAggregate(`https://api.github.com/search/issues?q=repo:${repoName}+is:issue+author:User0332&per_page=100`, data => data.items.length);
-		}
-
-		async function getAuthoredCommits(repoName) {
-			return iterateAndAggregate(`https://api.github.com/repos/${repoName}/commits?author=User0332&per_page=100`, data => data.length);
-		}
-
-		async function getRepoLanguages(repoName, githubLanguageColors) {
-			const resp = await fetch(`https://api.github.com/repos/${repoName}/languages`);
-
-			if (!resp.ok) {
-				console.error(`Error fetching languages for ${repoName}:`, resp.statusText);
-				return [];
-			}
-
-			const data = await resp.json();
-
-			const totalBytes = Object.values(data).reduce((sum, bytes) => sum + bytes, 0);
-
-			return Object.entries(data).sort((a, b) => b[1] - a[1]).map(([language, bytes]) => {
-				const percent = ((bytes / totalBytes) * 100).toFixed(1) + '%';
-				const color = githubLanguageColors[language]?.color || '#ededed';
-				return { name: language, percent, color };
-			}).splice(0, 3); /* get top three languages only */
-		}
-
-		/* TODO: replace this with an occasional Actions workflow to avoid rate limiting */
-		async function getRepoDetails(repoName, githubLanguageColors) {
-			const resp = await fetch(`https://api.github.com/repos/${repoName}`);
-
-			if (!resp.ok) {
-				console.error(`Error fetching details for ${repoName}:`, resp.statusText);
-				return null;
-			}
-
-			const data = await resp.json();
-
-			const commits = await getAuthoredCommits(repoName);
-			const prs = await getMergedPRs(repoName);
-			const issues = await getOpenedIssues(repoName);
-
-			return {
-				name: repoName,
-				stargazers: data.stargazers_count.toLocaleString('en-US', {
-					notation: 'compact',
-					compactDisplay: 'short',
-					maximumFractionDigits: 1
-				}).toLowerCase(),
-				description: data.description,
-				commits,
-				prs,
-				issues,
-				languages: await getRepoLanguages(repoName, githubLanguageColors)
-			};
-		}
-
-		const featuredRepoNames = [
-			'uncommon-language-framework/runtime',
-			'dotnet/BenchmarkDotNet',
-			'User0332/regisbooks',
-			'User0332/UntypedScript'
-		];
-
-		async function populateFeaturedRepoDetails(repoNames, githubLanguageColors) {
-			const repos = await Promise.all(repoNames.map((repoName) => getRepoDetails(repoName, githubLanguageColors)));
-
+		function populateFeaturedRepoDetails(repos) {
 			const featuredRepos = document.getElementById('featured-repos');
 
 			for (let i = 0; i < repos.length; i += 2) {
@@ -548,12 +459,7 @@ layout: default
 			}
 		}
 
-		fetch('https://raw.githubusercontent.com/ozh/github-colors/master/colors.json')
-			.then(response => response.json())
-			.then(colorData => populateFeaturedRepoDetails(featuredRepoNames, colorData))
-			.catch(error => {
-				console.error('Error fetching GitHub language colors:', error);
-			});
+		populateFeaturedRepoDetails(featuredReposData);
 
 	</script>
 </div>
